@@ -8,6 +8,11 @@ Usage: python3 main.py [input_dir] [output_dir]
 Defaults: /input and /output (the harness layout). Reads the single
 <input>/<id>.in file, writes one answer per case to <output>/<id>.out.
 
+       python3 main.py --verify   # self-check the solver against brute
+                                  # force on seeded small cases; exit 0
+                                  # when every case matches
+       python3 main.py --help     # print this usage
+
 Method, per case (exact, no heuristics, no approximations):
   1. drop items heavier than W and items of value 0 (they cannot help);
   2. if every usable item fits, the answer is the sum of their values;
@@ -198,9 +203,63 @@ def solve_case(items, W):
     return frontier(usable, W)
 
 
+# ------------------------------------------------------- self-check (--verify)
+
+def _brute_force(items, W):
+    # Exhaustive reference used only by --verify; never on the hot path.
+    best = 0
+    n = len(items)
+    for mask in range(1 << n):
+        w = v = 0
+        for i in range(n):
+            if mask >> i & 1:
+                w += items[i][0]
+                v += items[i][1]
+        if w <= W and v > best:
+            best = v
+    return best
+
+
+def _verify_cases():
+    import random
+    rng = random.Random(20261208)  # fixed seed: the check is deterministic
+    cases = []
+    for _ in range(500):
+        n = rng.randint(0, 15)
+        W = rng.randint(0, 50)
+        cases.append(([(rng.randint(1, 30), rng.randint(0, 40))
+                       for _ in range(n)], W))
+    # Hand-picked edges: empty, zero capacity, overweight items, zero
+    # values, everything fits.
+    cases += [
+        ([], 10),
+        ([(1, 5), (2, 7)], 0),
+        ([(11, 5), (12, 7)], 10),
+        ([(2, 0), (3, 0)], 10),
+        ([(10, 5), (20, 7)], 100),
+    ]
+    return cases
+
+
+def verify():
+    cases = _verify_cases()
+    failed = 0
+    for items, W in cases:
+        if solve_case(items, W) != _brute_force(items, W):
+            failed += 1
+    total = len(cases)
+    print(f"verify: {total - failed}/{total} cases passed")
+    return 0 if failed == 0 else 1
+
+
 # ----------------------------------------------------------------------- main
 
 def main(argv):
+    if len(argv) > 1 and argv[1] in ("--help", "-h"):
+        print(__doc__.strip())
+        return 0
+    if len(argv) > 1 and argv[1] == "--verify":
+        return verify()
     in_dir = argv[1] if len(argv) > 1 else "/input"
     out_dir = argv[2] if len(argv) > 2 else "/output"
     names = sorted(os.listdir(in_dir))
@@ -228,4 +287,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    main(sys.argv)
+    sys.exit(main(sys.argv))
